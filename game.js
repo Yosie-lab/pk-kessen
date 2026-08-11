@@ -3246,7 +3246,8 @@ function startCpuRunup() {
 function lockPlayerDive(clientX, clientY, elapsed) {
   const pending = state.pendingStrike;
   if (!pending || pending.mode !== "save" || state.diveLocked) return;
-  if (elapsed < pending.aimOpen || elapsed > pending.aimClose) return;
+  const maxClose = pending.aimClose + Math.min(100, pending.kickMs * 0.35);
+  if (elapsed < pending.aimOpen || elapsed > maxClose) return;
 
   const { aim, inside } = aimFromClient(clientX, clientY);
   const dive = inside
@@ -3314,7 +3315,8 @@ function stepCpuShot(now) {
     applyPendingEarlyDive(elapsed);
   }
 
-  if (!state.diveLocked && elapsed > aimClose) {
+  const maxClose = aimClose + Math.min(100, kickMs * 0.35);
+  if (!state.diveLocked && elapsed > maxClose) {
     autoLockMissedDive();
   }
 
@@ -3479,7 +3481,8 @@ function applyPendingEarlyDive(elapsed) {
 function lockPlayerAim(clientX, clientY, elapsed) {
   const pending = state.pendingStrike;
   if (!pending || pending.mode !== "shoot" || state.aimLocked) return;
-  if (elapsed < pending.aimOpen || elapsed > pending.aimClose) return;
+  const maxClose = pending.aimClose + Math.min(100, pending.kickMs * 0.35);
+  if (elapsed < pending.aimOpen || elapsed > maxClose) return;
 
   const { aim, inside } = aimFromClient(clientX, clientY);
   const timingErr = Math.abs(elapsed - pending.perfectHit) / (pending.kickMs * STRIKE.TIMING_ERR_DIV);
@@ -3557,7 +3560,8 @@ function stepPlayerShot(now) {
     applyPendingEarlyAim(elapsed);
   }
 
-  if (!state.aimLocked && elapsed > aimClose) {
+  const maxClose = aimClose + Math.min(100, kickMs * 0.35);
+  if (!state.aimLocked && elapsed > maxClose) {
     autoLockMissedAim(elapsed);
   }
 
@@ -3787,37 +3791,42 @@ let lastTapTime = 0;
 
 function onPointerDown(e) {
   if (state.mode !== "play") return;
+  if (e.target && e.target.closest && e.target.closest("button, .btn, .lang-btn, .icon-btn, a, input, select")) return;
+
   const now = performance.now();
   if (now - lastTapTime < TAP_DEBOUNCE_MS) return;
   lastTapTime = now;
-  if (e.target && e.target.closest && e.target.closest("button")) return;
-  unlockAudio();
 
-  const point = e.touches ? e.touches[0] : e;
+  if (e.cancelable && (e.type === "touchstart" || e.type === "pointerdown")) {
+    e.preventDefault();
+  }
+  try { unlockAudio(); } catch (_) {}
+
+  const point = e.touches && e.touches.length > 0
+    ? e.touches[0]
+    : (e.changedTouches && e.changedTouches.length > 0 ? e.changedTouches[0] : e);
   if (!point) return;
 
-  if ((state.phase === "ready" || state.phase === "whistle") && state.turn === "you-shoot") {
-    e.preventDefault();
+  if ((state.phase === "ready" || state.phase === "ready-save" || state.phase === "whistle") && state.turn === "you-shoot") {
     signalAndStartRunup("shoot");
     return;
   }
 
   if ((state.phase === "ready-save" || state.phase === "whistle") && state.turn === "you-save") {
-    e.preventDefault();
     signalAndStartRunup("save");
     return;
   }
 
   if (state.turn === "you-shoot" && state.pendingStrike && !state.aimLocked) {
     if (state.phase === "aim-click" || state.phase === "runup") {
-      e.preventDefault();
       const elapsed = performance.now() - state.pendingStrike.started;
       const pending = state.pendingStrike;
       if (elapsed < pending.aimOpen) {
         state.pendingEarlyAim = { clientX: point.clientX, clientY: point.clientY };
         return;
       }
-      if (elapsed <= pending.aimClose) {
+      const maxClose = pending.aimClose + Math.min(100, pending.kickMs * 0.35);
+      if (elapsed <= maxClose) {
         lockPlayerAim(point.clientX, point.clientY, elapsed);
       }
       return;
@@ -3826,14 +3835,14 @@ function onPointerDown(e) {
 
   if (state.turn === "you-save" && state.pendingStrike && !state.diveLocked) {
     if (state.phase === "dive-click" || state.phase === "runup") {
-      e.preventDefault();
       const elapsed = performance.now() - state.pendingStrike.started;
       const pending = state.pendingStrike;
       if (elapsed < pending.aimOpen) {
         state.pendingEarlyDive = { clientX: point.clientX, clientY: point.clientY };
         return;
       }
-      if (elapsed <= pending.aimClose) {
+      const maxClose = pending.aimClose + Math.min(100, pending.kickMs * 0.35);
+      if (elapsed <= maxClose) {
         lockPlayerDive(point.clientX, point.clientY, elapsed);
       }
     }
@@ -6628,17 +6637,16 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-canvas.addEventListener("pointerdown", onPointerDown, { passive: false });
-canvas.addEventListener("touchstart", (e) => {
-  if (e.touches && e.touches.length === 1) {
+const handleTapEvent = (e) => {
+  if (state.mode === "play") {
     onPointerDown(e);
   }
-}, { passive: false });
-window.addEventListener("pointerdown", (e) => {
-  if (state.mode === "play" && (state.phase === "ready" || state.phase === "ready-save")) {
-    onPointerDown(e);
-  }
-});
+};
+
+canvas.addEventListener("pointerdown", handleTapEvent, { passive: false });
+canvas.addEventListener("touchstart", handleTapEvent, { passive: false });
+window.addEventListener("pointerdown", handleTapEvent, { passive: false });
+window.addEventListener("touchstart", handleTapEvent, { passive: false });
 canvas.addEventListener("pointermove", onPointerMove, { passive: true });
 
 let resizeTimer = 0;
