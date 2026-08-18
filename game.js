@@ -1254,8 +1254,8 @@ const LAYOUT_WIDTH_RELOCK_DRIFT = 0.05;
 const RESIZE_DEBOUNCE_MS = 32;
 const STRIKE = {
   FLIGHT_MS: 820,
-  AIM_OPEN_RATIO: 0.72,
-  AIM_CLOSE_KICK_RATIO: 0.75,
+  AIM_OPEN_RATIO: 0.58,
+  AIM_CLOSE_KICK_RATIO: 0.88,
   PERFECT_HIT_RATIO: 0.5,
   TIMING_ERR_DIV: 0.55,
   SPIN_YAW_TURNS: 5.2,
@@ -3246,13 +3246,12 @@ function startCpuRunup() {
 function lockPlayerDive(clientX, clientY, elapsed) {
   const pending = state.pendingStrike;
   if (!pending || pending.mode !== "save" || state.diveLocked) return;
-  const maxClose = pending.aimClose + Math.min(100, pending.kickMs * 0.35);
+  const maxClose = pending.aimClose + Math.min(150, pending.kickMs * 0.5);
   if (elapsed < pending.aimOpen || elapsed > maxClose) return;
 
   const { aim, inside } = aimFromClient(clientX, clientY);
-  const dive = inside
-    ? zoneFromAim(aim)
-    : { dir: "center", height: "mid" };
+  // ゴール外タッチでも clamp 済み aim から最寄りゾーンへダイブ
+  const dive = zoneFromAim(aim);
 
   state.pointerAim = inside ? aim : null;
   state.aim = aim;
@@ -3266,7 +3265,7 @@ function lockPlayerDive(clientX, clientY, elapsed) {
   assignPendingSpin(pending);
 
   showControls("none");
-  setPrompt(inside ? t("dive") : t("reactionLate"));
+  setPrompt(t("dive"));
 }
 
 function autoLockMissedDive() {
@@ -3315,7 +3314,7 @@ function stepCpuShot(now) {
     applyPendingEarlyDive(elapsed);
   }
 
-  const maxClose = aimClose + Math.min(100, kickMs * 0.35);
+  const maxClose = aimClose + Math.min(150, kickMs * 0.5);
   if (!state.diveLocked && elapsed > maxClose) {
     autoLockMissedDive();
   }
@@ -3481,7 +3480,7 @@ function applyPendingEarlyDive(elapsed) {
 function lockPlayerAim(clientX, clientY, elapsed) {
   const pending = state.pendingStrike;
   if (!pending || pending.mode !== "shoot" || state.aimLocked) return;
-  const maxClose = pending.aimClose + Math.min(100, pending.kickMs * 0.35);
+  const maxClose = pending.aimClose + Math.min(150, pending.kickMs * 0.5);
   if (elapsed < pending.aimOpen || elapsed > maxClose) return;
 
   const { aim, inside } = aimFromClient(clientX, clientY);
@@ -3560,7 +3559,7 @@ function stepPlayerShot(now) {
     applyPendingEarlyAim(elapsed);
   }
 
-  const maxClose = aimClose + Math.min(100, kickMs * 0.35);
+  const maxClose = aimClose + Math.min(150, kickMs * 0.5);
   if (!state.aimLocked && elapsed > maxClose) {
     autoLockMissedAim(elapsed);
   }
@@ -3825,7 +3824,7 @@ function onPointerDown(e) {
         state.pendingEarlyAim = { clientX: point.clientX, clientY: point.clientY };
         return;
       }
-      const maxClose = pending.aimClose + Math.min(100, pending.kickMs * 0.35);
+      const maxClose = pending.aimClose + Math.min(150, pending.kickMs * 0.5);
       if (elapsed <= maxClose) {
         lockPlayerAim(point.clientX, point.clientY, elapsed);
       }
@@ -3841,7 +3840,7 @@ function onPointerDown(e) {
         state.pendingEarlyDive = { clientX: point.clientX, clientY: point.clientY };
         return;
       }
-      const maxClose = pending.aimClose + Math.min(100, pending.kickMs * 0.35);
+      const maxClose = pending.aimClose + Math.min(150, pending.kickMs * 0.5);
       if (elapsed <= maxClose) {
         lockPlayerDive(point.clientX, point.clientY, elapsed);
       }
